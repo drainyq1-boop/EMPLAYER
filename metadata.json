@@ -1,0 +1,6 @@
+{
+  "name": "Emerald Player",
+  "description": "Независимый музыкальный плеер в эстетике Emerald Glass с реальным Web Audio движком, 10-полосным эквалайзером, ReplayGain, CUE, LRC-текстами, плейлистами, очередью и интернет-радио.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
