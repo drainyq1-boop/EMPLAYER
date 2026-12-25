@@ -1,0 +1,13 @@
+{
+  "appId": "app.emeraldplayer.music",
+  "appName": "Emerald Player",
+  "webDir": "dist",
+  "backgroundColor": "#020504",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#020504",
+    "allowMixedContent": false
+  }
+}

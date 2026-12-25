@@ -32,13 +32,11 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Install Android SDK licenses and build tools
-        run: |
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platform-tools" "platforms;android-37" "build-tools;36.0.0" || true
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses > /dev/null || true
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm install --legacy-peer-deps --no-audit --no-fund
 
       - name: Build web app
         run: npm run build
@@ -73,14 +71,8 @@ jobs:
               fi
             done
           fi
-          # Set obsidian dark window background so launch screen never flashes white
-          COLORS_FILE="android/app/src/main/res/values/colors.xml"
-          if [ -f "$COLORS_FILE" ]; then
-            python3 -c 'import re, pathlib; p = pathlib.Path("android/app/src/main/res/values/colors.xml"); txt = p.read_text("utf-8"); txt = re.sub(r"(<color name=\"ic_launcher_background\">)[^<]+(</color>)", r"\g<1>#020504\2", txt) if "ic_launcher_background" in txt else txt.replace("</resources>", "    <color name=\"ic_launcher_background\">#020504</color>\n</resources>"); p.write_text(txt, "utf-8")'
-          fi
-          # Use black solid color for adaptive icon background instead of default white/teal
           BG_XML="android/app/src/main/res/values/ic_launcher_background.xml"
-          if [ -f "$BG_XML" ]; then
+          if [ -d "android/app/src/main/res/values" ]; then
             printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#020504</color>\n</resources>\n' > "$BG_XML"
           fi
 
