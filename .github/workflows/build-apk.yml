@@ -1,0 +1,101 @@
+name: Build Emerald Player APK
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-android-apk:
+    name: Build Standalone Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK licenses and build tools
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platform-tools" "platforms;android-37" "build-tools;36.0.0" || true
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Build web app
+        run: npm run build
+
+      - name: Generate standalone Android project
+        run: |
+          if [ ! -d "android" ]; then
+            npx --yes cap add android
+          fi
+          npx --yes cap sync android
+
+      - name: Apply Emerald Player launcher icons and obsidian theme
+        run: |
+          if ! command -v convert >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick
+          fi
+          SRC="public/pwa-512x512.png"
+          MASK="public/pwa-maskable-512x512.png"
+          if [ -f "$SRC" ] && [ -d "android/app/src/main/res" ]; then
+            declare -A SIZES=( ["mdpi"]=48 ["hdpi"]=72 ["xhdpi"]=96 ["xxhdpi"]=144 ["xxxhdpi"]=192 )
+            declare -A FG_SIZES=( ["mdpi"]=108 ["hdpi"]=162 ["xhdpi"]=216 ["xxhdpi"]=324 ["xxxhdpi"]=432 )
+            for DENSITY in "${!SIZES[@]}"; do
+              DIR="android/app/src/main/res/mipmap-${DENSITY}"
+              mkdir -p "$DIR"
+              convert "$SRC" -resize "${SIZES[$DENSITY]}x${SIZES[$DENSITY]}" "$DIR/ic_launcher.png"
+              convert "$SRC" -resize "${SIZES[$DENSITY]}x${SIZES[$DENSITY]}" \
+                \( -size "${SIZES[$DENSITY]}x${SIZES[$DENSITY]}" xc:black -fill white -draw "circle $((SIZES[$DENSITY]/2)),$((SIZES[$DENSITY]/2)) $((SIZES[$DENSITY]/2)),1" \) \
+                -alpha off -compose CopyOpacity -composite -background "#020504" -alpha remove -alpha off \
+                "$DIR/ic_launcher_round.png"
+              if [ -f "$MASK" ]; then
+                convert "$MASK" -resize "${FG_SIZES[$DENSITY]}x${FG_SIZES[$DENSITY]}" "$DIR/ic_launcher_foreground.png"
+              fi
+            done
+          fi
+          # Set obsidian dark window background so launch screen never flashes white
+          COLORS_FILE="android/app/src/main/res/values/colors.xml"
+          if [ -f "$COLORS_FILE" ]; then
+            python3 -c 'import re, pathlib; p = pathlib.Path("android/app/src/main/res/values/colors.xml"); txt = p.read_text("utf-8"); txt = re.sub(r"(<color name=\"ic_launcher_background\">)[^<]+(</color>)", r"\g<1>#020504\2", txt) if "ic_launcher_background" in txt else txt.replace("</resources>", "    <color name=\"ic_launcher_background\">#020504</color>\n</resources>"); p.write_text(txt, "utf-8")'
+          fi
+          # Use black solid color for adaptive icon background instead of default white/teal
+          BG_XML="android/app/src/main/res/values/ic_launcher_background.xml"
+          if [ -f "$BG_XML" ]; then
+            printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#020504</color>\n</resources>\n' > "$BG_XML"
+          fi
+
+      - name: Assemble standalone APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Prepare APK artifact
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk EmeraldPlayer.apk
+
+      - name: Upload EmeraldPlayer.apk
+        uses: actions/upload-artifact@v4
+        with:
+          name: EmeraldPlayer-APK
+          path: EmeraldPlayer.apk
+          retention-days: 30
